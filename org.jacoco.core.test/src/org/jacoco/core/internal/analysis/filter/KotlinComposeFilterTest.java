@@ -14,10 +14,13 @@ package org.jacoco.core.internal.analysis.filter;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import java.util.Collections;
+
 import org.jacoco.core.internal.instr.InstrSupport;
 import org.junit.Test;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
@@ -475,6 +478,92 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 		filter.filter(m, context, output);
 
 		assertIgnored(m, range);
+	}
+
+	/**
+	 * Both edges of the check end up inside the ignored range, so there is no
+	 * way to tell which one is the dead one and nothing may be replaced.
+	 */
+	@Test
+	public void should_not_guess_which_edge_of_a_check_is_dead() {
+		final MethodNode m = new MethodNode(InstrSupport.ASM_API_VERSION, 0,
+				"f", "(Landroidx/compose/runtime/Composer;II)V", null, null);
+		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
+
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"startDefaults", "()V", true);
+		m.visitVarInsn(ILOAD, 1);
+		m.visitInsn(ICONST_1);
+		m.visitInsn(IAND);
+		final Label into = new Label();
+		m.visitJumpInsn(IFEQ, into);
+		final AbstractInsnNode jump = m.instructions.getLast();
+
+		m.visitVarInsn(ALOAD, 0);
+		final Range range = new Range();
+		range.fromInclusive = m.instructions.getLast();
+		m.visitLabel(into);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"getDefaultsInvalid", "()Z", true);
+		final Label compute = new Label();
+		m.visitJumpInsn(IFEQ, compute);
+		range.toInclusive = m.instructions.getLast();
+
+		m.visitLabel(compute);
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"endDefaults", "()V", true);
+		m.visitInsn(RETURN);
+
+		filter.filter(m, context, output);
+
+		assertIgnored(m, range);
+		assertNoReplacedBranches();
+	}
+
+	/**
+	 * The guard as the compiler emits it in a real class: the flag check jumps
+	 * past the guard, so the edge that leads into it is the fall-through and
+	 * that is the one that goes.
+	 */
+	@Test
+	public void should_collapse_the_fall_through_into_the_guard() {
+		final MethodNode m = new MethodNode(InstrSupport.ASM_API_VERSION, 0,
+				"f", "(Landroidx/compose/runtime/Composer;II)V", null, null);
+		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
+
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"startDefaults", "()V", true);
+		m.visitVarInsn(ILOAD, 1);
+		m.visitInsn(ICONST_1);
+		m.visitInsn(IAND);
+		final Label after = new Label();
+		m.visitJumpInsn(IFEQ, after);
+		final AbstractInsnNode jump = m.instructions.getLast();
+
+		m.visitVarInsn(ALOAD, 0);
+		final Range range = new Range();
+		range.fromInclusive = m.instructions.getLast();
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"getDefaultsInvalid", "()Z", true);
+		final Label compute = new Label();
+		m.visitJumpInsn(IFEQ, compute);
+		range.toInclusive = m.instructions.getLast();
+
+		m.visitLabel(compute);
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"endDefaults", "()V", true);
+		m.visitLabel(after);
+		m.visitInsn(RETURN);
+
+		filter.filter(m, context, output);
+
+		assertIgnored(m, range);
+		assertReplacedBranches(m, jump,
+				Collections.singletonList(new Replacement(0, jump, 1)));
 	}
 
 	/**

@@ -72,7 +72,7 @@ final class KotlinComposeFilter implements IFilter {
 				if (end != null) {
 					// the composer is pushed as the call's argument and is
 					// part of the generated skip path
-					output.ignore(previous(i), end);
+					output.ignore(previousOpcode(i), end);
 				}
 			} else if ("androidx/compose/runtime/Composer".equals(mi.owner)
 					&& "getDefaultsInvalid".equals(mi.name)
@@ -82,9 +82,9 @@ final class KotlinComposeFilter implements IFilter {
 				// parameter has to be evaluated again on this composition: it
 				// asks the composer, and the answer only differs for a caller
 				// the compiler itself generates.
-				final AbstractInsnNode composer = previous(i);
+				final AbstractInsnNode composer = previousOpcode(i);
 				output.ignore(composer, mi.getNext());
-				collapseJumpInto(composer, methodNode, output);
+				collapseJumpInto(composer, mi.getNext(), methodNode, output);
 			} else if ("androidx/compose/runtime/ComposerKt".equals(mi.owner)
 					&& "isTraceInProgress".equals(mi.name)
 					&& "()Z".equals(mi.desc)
@@ -156,16 +156,28 @@ final class KotlinComposeFilter implements IFilter {
 	 * given instruction with its fall-through branch, for an instruction no
 	 * call site can reach.
 	 */
-	private static void collapseJumpInto(final AbstractInsnNode regionStart,
-			final MethodNode methodNode, final IFilterOutput output) {
+	private static void collapseJumpInto(final AbstractInsnNode fromInclusive,
+			final AbstractInsnNode toInclusive, final MethodNode methodNode,
+			final IFilterOutput output) {
+		final int from = methodNode.instructions.indexOf(fromInclusive);
+		final int to = methodNode.instructions.indexOf(toInclusive);
 		JumpInsnNode jump = null;
+		int liveBranch = -1;
 		int count = 0;
 		for (final AbstractInsnNode i : methodNode.instructions) {
 			if (i instanceof JumpInsnNode && i.getOpcode() != Opcodes.GOTO) {
-				final AbstractInsnNode target = AbstractMatcher
-						.skipNonOpcodes(((JumpInsnNode) i).label);
-				if (target == regionStart) {
+				final int target = methodNode.instructions
+						.indexOf(AbstractMatcher
+								.skipNonOpcodes(((JumpInsnNode) i).label));
+				final int fallThrough = methodNode.instructions
+						.indexOf(AbstractMatcher.skipNonOpcodes(i.getNext()));
+				final boolean targetInside = target >= from && target <= to;
+				final boolean fallThroughInside = fallThrough >= from
+						&& fallThrough <= to;
+				if (targetInside != fallThroughInside) {
 					jump = (JumpInsnNode) i;
+					// keep the edge that does not lead into the range
+					liveBranch = targetInside ? 0 : 1;
 					count++;
 				}
 			}
@@ -174,8 +186,20 @@ final class KotlinComposeFilter implements IFilter {
 			return;
 		}
 		final Replacements replacements = new Replacements();
-		replacements.add(jump.getNext(), jump, 0);
+		replacements.add(jump.getNext(), jump, liveBranch);
 		output.replaceBranches(jump, replacements);
+	}
+
+	/**
+	 * @return the instruction before the given one, looking through labels,
+	 *         line numbers and frames
+	 */
+	private static AbstractInsnNode previousOpcode(final AbstractInsnNode i) {
+		AbstractInsnNode n = i == null ? null : i.getPrevious();
+		while (n != null && n.getOpcode() < 0) {
+			n = n.getPrevious();
+		}
+		return n == null ? i : n;
 	}
 
 	private static AbstractInsnNode previous(final AbstractInsnNode i) {
