@@ -27,6 +27,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 echo "building $VERSION from $(git rev-parse --short HEAD)"
+# The poms carry 0.8.17-SNAPSHOT. A published artifact has to carry the version the tag names,
+# because a consumer resolves the coordinate it reads in the repository, not the one the build
+# happened to use. Setting the version first is what makes the jar name, the pom and the directory
+# agree; renaming the jar afterwards would publish a lie.
+./mvnw -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
 ./mvnw -q -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
 	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant -am package
 
