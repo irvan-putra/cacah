@@ -40,7 +40,7 @@ if ! grep -q "<version>$VERSION</version>" org.jacoco.core/pom.xml; then
 	exit 1
 fi
 ./mvnw -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
-	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant -am package
+	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant,org.jacoco.asm -am package
 
 for module in $MODULES; do
 	dir="$OUT/$GROUP_PATH/$module/$VERSION"
