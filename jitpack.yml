@@ -1,0 +1,5 @@
+# JitPack builds this fork so that apps can depend on a published jar
+# instead of a local build. The only thing it has to be told is the JDK:
+# JaCoCo's build enforces 21 or newer, and the default image ships 17.
+jdk:
+  - openjdk21
