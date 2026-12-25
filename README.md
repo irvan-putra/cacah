@@ -30,6 +30,21 @@ sits on the same line - so they are excluded by the markers the compiler itself
 leaves in the bytecode, the same way the existing Kotlin and Compose filters
 work.
 
+**How to use it**
+
+JitPack builds this repository and serves each module under
+`com.github.irvan-putra.cacah`, built from a tag:
+
+    repositories { maven { url = uri("https://jitpack.io") } }
+    dependencies {
+        implementation("com.github.irvan-putra.cacah:org.jacoco.core:v0.8.17-cacah.1")
+    }
+
+`v0.8.17-cacah.1` is the published tag; `org.jacoco.report`, `org.jacoco.agent`
+and `org.jacoco.ant` are served beside it. Pin the tag, never a branch, so the
+version a measurement came from can be read back later. `jitpack.yml` asks for
+JDK 21 because the build enforces it and the default image ships 17.
+
 **What is not here**
 
 No upstream issue, pull request or email. If a fix is small enough that upstream
