@@ -1,0 +1,22 @@
+   L_method_start
+    ALOAD 1
+    INVOKEVIRTUAL java/io/Closeable.close ()V
+    ALOAD 2
+    GOTO L_after
+   L_handler
+    ASTORE 3
+    ALOAD 3
+    ASTORE 2
+    ALOAD 3
+    ATHROW
+    ASTORE 3
+    ALOAD 1
+    ALOAD 2
+    INVOKEVIRTUAL java/io/Closeable.close ()V
+    ALOAD 3
+    ATHROW
+   L_after
+    RETURN
+   L_method_end
+    MAXSTACK = 2
+    MAXLOCALS = 4

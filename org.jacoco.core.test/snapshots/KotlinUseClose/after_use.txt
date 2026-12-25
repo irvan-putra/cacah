@@ -1,0 +1,25 @@
+   L_method_start
+    ALOAD 3
+    ACONST_NULL
+    INVOKESTATIC kotlin/io/CloseableKt.closeFinally (Ljava/io/Closeable;Ljava/lang/Throwable;)V
+    ALOAD 5
+    GOTO L_after
+   L_handler
+    ASTORE 5
+// previous instruction starts ignore range 0
+    ALOAD 5
+    ASTORE 4
+    ALOAD 5
+    ATHROW
+    ASTORE 5
+    ALOAD 3
+    ALOAD 4
+    INVOKESTATIC kotlin/io/CloseableKt.closeFinally (Ljava/io/Closeable;Ljava/lang/Throwable;)V
+    ALOAD 5
+    ATHROW
+// previous instruction ends ignore range 0
+   L_after
+    ARETURN
+   L_method_end
+    MAXSTACK = 2
+    MAXLOCALS = 6
