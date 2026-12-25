@@ -1,0 +1,18 @@
+   L_method_start
+    ALOAD 1
+    ICONST_0
+    INVOKEINTERFACE androidx/compose/runtime/Composer.startReplaceGroup (I)V
+    ALOAD 1
+    INVOKEINTERFACE androidx/compose/runtime/Composer.endReplaceGroup ()V
+    ILOAD 0
+    IFNE L_throw
+   L_after
+    RETURN
+   L_throw
+    NEW kotlin/NoWhenBranchMatchedException
+    DUP
+    INVOKESPECIAL kotlin/NoWhenBranchMatchedException.<init> ()V
+    ATHROW
+   L_method_end
+    MAXSTACK = 2
+    MAXLOCALS = 2

@@ -25,6 +25,11 @@ public class KotlinComposeWhenFilterTest extends FilterTestBase {
 	}
 
 	@Test
+	public void should_not_filter_when_a_jump_leads_to_the_throw() {
+		assertSnapshot(filter, "snapshots/KotlinComposeWhen/jump_to_throw.txt");
+	}
+
+	@Test
 	public void should_not_filter_a_handwritten_throw() {
 		assertSnapshot(filter,
 				"snapshots/KotlinComposeWhen/handwritten_throw.txt");
