@@ -30,6 +30,10 @@ sits on the same line - so they are excluded by the markers the compiler itself
 leaves in the bytecode, the same way the existing Kotlin and Compose filters
 work.
 
+Why a fork rather than a lower gate, a file exclusion or an upstream patch,
+and where the rest of the check reasoning lives, is on
+[Our five check tools](https://vanipy.com/kaji/check-tools/).
+
 **How to use it**
 
 JitPack builds this repository and serves each module under
