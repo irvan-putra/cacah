@@ -78,10 +78,14 @@ final class KotlinComposeWhenFilter implements IFilter {
 		// skipped on every composition where a branch matches, and its open and
 		// close are measured as missed with the throw. They go together.
 		AbstractInsnNode from = previous;
-		final AbstractInsnNode open = skipLabels(previous.getPrevious());
+		// endReplaceGroup takes the composer, so step over that argument first.
+		final AbstractInsnNode openArg = skipLabels(previous.getPrevious());
+		final AbstractInsnNode open = openArg == null ? null
+				: skipLabels(openArg.getPrevious());
 		if (open != null && open.getOpcode() == Opcodes.INVOKEINTERFACE
 				&& COMPOSER.equals(((MethodInsnNode) open).owner)
 				&& "startReplaceGroup".equals(((MethodInsnNode) open).name)) {
+			// startReplaceGroup takes a group key, and the composer before it.
 			final AbstractInsnNode key = skipLabels(open.getPrevious());
 			final AbstractInsnNode composer = key == null ? null
 					: skipLabels(key.getPrevious());
