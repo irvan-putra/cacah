@@ -22,6 +22,14 @@ the README changes with it, in the same commit.
 Author and committer are `irvan-putra <irvan.putra@gmail.com>`. One change per
 commit, and the message says what changed and why, in plain words.
 
+## Building
+
+The upstream build requires **JDK 21 or newer** and refuses anything older, so
+`JAVA_HOME` has to point at a 21+ JDK. With that in place,
+`./mvnw -pl org.jacoco.core -am package -DskipTests` builds the core module on
+its own, and `./mvnw -pl org.jacoco.core test` runs its tests, which include the
+filter tests every new filter must extend.
+
 ## Before pushing
 
 - The build and the tests that do not need upstream's infrastructure are green.
