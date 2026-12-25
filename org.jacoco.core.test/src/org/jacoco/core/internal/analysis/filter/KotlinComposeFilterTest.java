@@ -354,4 +354,102 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 		assertIgnored(m, range1, range2);
 	}
 
+	/**
+	 * <pre>
+	 * &#064;androidx.compose.runtime.Composable
+	 * fun example(x: Int = 0) {
+	 *   ... // body
+	 * }
+	 * </pre>
+	 *
+	 * transformed by Compose Kotlin compiler plugin into
+	 *
+	 * <pre>
+	 * fun example(x: Int, $composer: Composer?, $changed: Int, $default: Int) {
+	 *   ...
+	 *   $composer.startDefaults()
+	 *   if (...) {
+	 *     ...
+	 *   } else {
+	 *     $composer.skipToGroupEnd()
+	 *     if (($default and 0b1) != 0) {
+	 *       $changed = $changed and -15
+	 *     }
+	 *   }
+	 *   $composer.endDefaults()
+	 * }
+	 * </pre>
+	 */
+	@Test
+	public void should_filter_skip_path_of_defaulted_parameter() {
+		final MethodNode m = new MethodNode(InstrSupport.ASM_API_VERSION, 0,
+				"f", "(Landroidx/compose/runtime/Composer;II)V", null, null);
+		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
+
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE,
+				"androidx/compose/runtime/Composer", "startDefaults", "()V",
+				true);
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE,
+				"androidx/compose/runtime/Composer", "skipToGroupEnd", "()V",
+				true);
+
+		final Range range = new Range();
+		range.fromInclusive = m.instructions.getLast();
+		m.visitVarInsn(ILOAD, 2);
+		m.visitInsn(ICONST_1);
+		m.visitInsn(IAND);
+		final Label label = new Label();
+		m.visitJumpInsn(IFEQ, label);
+		m.visitVarInsn(ILOAD, 1);
+		m.visitIntInsn(BIPUSH, -15);
+		m.visitInsn(IAND);
+		m.visitVarInsn(ISTORE, 1);
+		range.toInclusive = m.instructions.getLast();
+
+		m.visitLabel(label);
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE,
+				"androidx/compose/runtime/Composer", "endDefaults", "()V", true);
+		m.visitInsn(RETURN);
+
+		filter.filter(m, context, output);
+
+		assertIgnored(m, range);
+	}
+
+	/**
+	 * The same instructions, but the jump does not skip exactly the write-back,
+	 * so this is not the compiler's sequence and nothing may be ignored.
+	 */
+	@Test
+	public void should_not_filter_handwritten_flag_bookkeeping() {
+		final MethodNode m = new MethodNode(InstrSupport.ASM_API_VERSION, 0,
+				"f", "(Landroidx/compose/runtime/Composer;II)V", null, null);
+		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
+
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE,
+				"androidx/compose/runtime/Composer", "skipToGroupEnd", "()V",
+				true);
+		m.visitVarInsn(ILOAD, 2);
+		m.visitInsn(ICONST_1);
+		m.visitInsn(IAND);
+		final Label label = new Label();
+		m.visitJumpInsn(IFEQ, label);
+		m.visitVarInsn(ILOAD, 1);
+		m.visitIntInsn(BIPUSH, -15);
+		m.visitInsn(IAND);
+		m.visitVarInsn(ISTORE, 1);
+		m.visitMethodInsn(INVOKESTATIC, "org/example/ExampleKt", "log", "()V",
+				false);
+		m.visitLabel(label);
+		m.visitInsn(RETURN);
+
+		filter.filter(m, context, output);
+
+		assertIgnored(m);
+	}
+
 }

@@ -16,6 +16,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -61,6 +62,16 @@ final class KotlinComposeFilter implements IFilter {
 				if (jumpTarget.getOpcode() == Opcodes.POP) {
 					output.ignore(ji, jumpTarget);
 				}
+			} else if ("androidx/compose/runtime/Composer".equals(mi.owner)
+					&& "skipToGroupEnd".equals(mi.name)
+					&& "()V".equals(mi.desc)) {
+				// The path taken when a defaulted parameter is skipped on
+				// recomposition: the group is jumped over and the flags are
+				// written back, which no call site of ours reaches.
+				final AbstractInsnNode end = matchDefaultsSkip(i);
+				if (end != null) {
+					output.ignore(i, end);
+				}
 			} else if ("androidx/compose/runtime/ComposerKt".equals(mi.owner)
 					&& "isTraceInProgress".equals(mi.name)
 					&& "()Z".equals(mi.desc)
@@ -69,6 +80,87 @@ final class KotlinComposeFilter implements IFilter {
 				final JumpInsnNode ji = (JumpInsnNode) mi.getNext();
 				output.ignore(ji, ji.label);
 			}
+		}
+	}
+
+	/**
+	 * Matches the skip path of a defaulted parameter:
+	 *
+	 * <pre>
+	 * skipToGroupEnd()
+	 * if (($default and 0b1) != 0) {
+	 * 	$changed = $changed and -15
+	 * }
+	 * </pre>
+	 *
+	 * @return the {@code ISTORE} that ends the write-back, or
+	 *         <code>null</code> when this is not that sequence
+	 */
+	private static AbstractInsnNode matchDefaultsSkip(
+			final AbstractInsnNode skipToGroupEnd) {
+		AbstractInsnNode i = next(skipToGroupEnd);
+		if (i == null || i.getOpcode() != Opcodes.ILOAD) {
+			return null;
+		}
+		i = next(i);
+		if (!isIntConstant(i)) {
+			return null;
+		}
+		i = next(i);
+		if (i == null || i.getOpcode() != Opcodes.IAND) {
+			return null;
+		}
+		i = next(i);
+		if (i == null || i.getOpcode() != Opcodes.IFEQ) {
+			return null;
+		}
+		final JumpInsnNode jump = (JumpInsnNode) i;
+		i = next(jump);
+		if (i == null || i.getOpcode() != Opcodes.ILOAD) {
+			return null;
+		}
+		i = next(i);
+		if (!isIntConstant(i)) {
+			return null;
+		}
+		i = next(i);
+		if (i == null || i.getOpcode() != Opcodes.IAND) {
+			return null;
+		}
+		i = next(i);
+		if (i == null || i.getOpcode() != Opcodes.ISTORE) {
+			return null;
+		}
+		// the jump has to skip exactly this write-back
+		if (next(i) != AbstractMatcher.skipNonOpcodes(jump.label)) {
+			return null;
+		}
+		return i;
+	}
+
+	private static AbstractInsnNode next(final AbstractInsnNode i) {
+		return i == null ? null : AbstractMatcher.skipNonOpcodes(i.getNext());
+	}
+
+	private static boolean isIntConstant(final AbstractInsnNode i) {
+		if (i == null) {
+			return false;
+		}
+		switch (i.getOpcode()) {
+		case Opcodes.ICONST_M1:
+		case Opcodes.ICONST_0:
+		case Opcodes.ICONST_1:
+		case Opcodes.ICONST_2:
+		case Opcodes.ICONST_3:
+		case Opcodes.ICONST_4:
+		case Opcodes.ICONST_5:
+		case Opcodes.BIPUSH:
+		case Opcodes.SIPUSH:
+			return true;
+		case Opcodes.LDC:
+			return ((LdcInsnNode) i).cst instanceof Integer;
+		default:
+			return false;
 		}
 	}
 
