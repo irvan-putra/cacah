@@ -31,7 +31,14 @@ echo "building $VERSION from $(git rev-parse --short HEAD)"
 # because a consumer resolves the coordinate it reads in the repository, not the one the build
 # happened to use. Setting the version first is what makes the jar name, the pom and the directory
 # agree; renaming the jar afterwards would publish a lie.
-./mvnw versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+./mvnw versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+# versions:set without processAllModules only rewrites the aggregator, which is how a build that
+# said SUCCESS still produced 0.8.17-SNAPSHOT jars. Check the module pom rather than trusting it.
+if ! grep -q "<version>$VERSION</version>" org.jacoco.core/pom.xml; then
+	echo "versions:set did not reach org.jacoco.core/pom.xml: it still names a different version" >&2
+	grep -m1 '<version>' org.jacoco.core/pom.xml >&2
+	exit 1
+fi
 ./mvnw -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
 	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant -am package
 
