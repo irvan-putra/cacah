@@ -389,12 +389,13 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 		m.visitVarInsn(ALOAD, 0);
 		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
 				"startDefaults", "()V", true);
+		// the composer is pushed as the call's argument, so the generated
+		// skip path starts at the load
 		m.visitVarInsn(ALOAD, 0);
-		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
-				"skipToGroupEnd", "()V", true);
-
 		final Range range = new Range();
 		range.fromInclusive = m.instructions.getLast();
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"skipToGroupEnd", "()V", true);
 		m.visitVarInsn(ILOAD, 2);
 		m.visitInsn(ICONST_1);
 		m.visitInsn(IAND);
@@ -410,6 +411,65 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 		m.visitVarInsn(ALOAD, 0);
 		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
 				"endDefaults", "()V", true);
+		m.visitInsn(RETURN);
+
+		filter.filter(m, context, output);
+
+		assertIgnored(m, range);
+	}
+
+	/**
+	 * <pre>
+	 * fun example(x: WindowInsets = WindowInsets.safeDrawing) {
+	 *   ... // body
+	 * }
+	 * </pre>
+	 *
+	 * transformed by Compose Kotlin compiler plugin into
+	 *
+	 * <pre>
+	 * fun example(x: WindowInsets, $composer: Composer?, $changed: Int, $default: Int) {
+	 *   ...
+	 *   $composer.startDefaults()
+	 *   if (($changed and 0b1) != 0) {
+	 *     if (!$composer.defaultsInvalid) {
+	 *       x = WindowInsets.safeDrawing
+	 *     }
+	 *   }
+	 *   ...
+	 *   $composer.endDefaults()
+	 * }
+	 * </pre>
+	 */
+	@Test
+	public void should_filter_defaults_invalid_guard() {
+		final MethodNode m = new MethodNode(InstrSupport.ASM_API_VERSION, 0,
+				"f", "(Landroidx/compose/runtime/Composer;II)V", null, null);
+		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
+
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"startDefaults", "()V", true);
+		m.visitVarInsn(ILOAD, 1);
+		m.visitInsn(ICONST_1);
+		m.visitInsn(IAND);
+		final Label skip = new Label();
+		m.visitJumpInsn(IFEQ, skip);
+
+		m.visitVarInsn(ALOAD, 0);
+		final Range range = new Range();
+		range.fromInclusive = m.instructions.getLast();
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"getDefaultsInvalid", "()Z", true);
+		final Label compute = new Label();
+		m.visitJumpInsn(IFEQ, compute);
+		range.toInclusive = m.instructions.getLast();
+
+		m.visitLabel(compute);
+		m.visitVarInsn(ALOAD, 0);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"endDefaults", "()V", true);
+		m.visitLabel(skip);
 		m.visitInsn(RETURN);
 
 		filter.filter(m, context, output);

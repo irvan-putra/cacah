@@ -70,8 +70,21 @@ final class KotlinComposeFilter implements IFilter {
 				// written back, which no call site of ours reaches.
 				final AbstractInsnNode end = matchDefaultsSkip(i);
 				if (end != null) {
-					output.ignore(i, end);
+					// the composer is pushed as the call's argument and is
+					// part of the generated skip path
+					output.ignore(previous(i), end);
 				}
+			} else if ("androidx/compose/runtime/Composer".equals(mi.owner)
+					&& "getDefaultsInvalid".equals(mi.name)
+					&& "()Z".equals(mi.desc)
+					&& mi.getNext().getOpcode() == Opcodes.IFEQ) {
+				// The guard the compiler emits to decide whether a defaulted
+				// parameter has to be evaluated again on this composition: it
+				// asks the composer, and the answer only differs for a caller
+				// the compiler itself generates.
+				final AbstractInsnNode composer = previous(i);
+				output.ignore(composer, mi.getNext());
+				collapseJumpInto(composer, methodNode, output);
 			} else if ("androidx/compose/runtime/ComposerKt".equals(mi.owner)
 					&& "isTraceInProgress".equals(mi.name)
 					&& "()Z".equals(mi.desc)
@@ -136,6 +149,38 @@ final class KotlinComposeFilter implements IFilter {
 			return null;
 		}
 		return i;
+	}
+
+	/**
+	 * Replaces the branches of the single conditional jump that leads into the
+	 * given instruction with its fall-through branch, for an instruction no
+	 * call site can reach.
+	 */
+	private static void collapseJumpInto(final AbstractInsnNode regionStart,
+			final MethodNode methodNode, final IFilterOutput output) {
+		JumpInsnNode jump = null;
+		int count = 0;
+		for (final AbstractInsnNode i : methodNode.instructions) {
+			if (i instanceof JumpInsnNode && i.getOpcode() != Opcodes.GOTO) {
+				final AbstractInsnNode target = AbstractMatcher
+						.skipNonOpcodes(((JumpInsnNode) i).label);
+				if (target == regionStart) {
+					jump = (JumpInsnNode) i;
+					count++;
+				}
+			}
+		}
+		if (count != 1) {
+			return;
+		}
+		final Replacements replacements = new Replacements();
+		replacements.add(jump.getNext(), jump, 0);
+		output.replaceBranches(jump, replacements);
+	}
+
+	private static AbstractInsnNode previous(final AbstractInsnNode i) {
+		return i == null || i.getPrevious() == null ? i
+				: AbstractMatcher.skipNonOpcodes(i.getPrevious());
 	}
 
 	private static AbstractInsnNode next(final AbstractInsnNode i) {

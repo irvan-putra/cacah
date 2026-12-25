@@ -11,6 +11,7 @@ package org.jacoco.core.internal.analysis.filter;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -39,12 +40,12 @@ final class KotlinComposeWhenFilter implements IFilter {
 	public void filter(final MethodNode methodNode,
 			final IFilterContext context, final IFilterOutput output) {
 		for (AbstractInsnNode i : methodNode.instructions) {
-			match(i, output);
+			match(methodNode, i, output);
 		}
 	}
 
-	private static void match(final AbstractInsnNode start,
-			final IFilterOutput output) {
+	private static void match(final MethodNode methodNode,
+			final AbstractInsnNode start, final IFilterOutput output) {
 		if (start.getOpcode() != Opcodes.NEW) {
 			return;
 		}
@@ -95,6 +96,37 @@ final class KotlinComposeWhenFilter implements IFilter {
 			}
 		}
 		output.ignore(from, i);
+		// The check that leads into this group is the exhaustive when's last
+		// one: the only way in is the branch no call site can take, so the
+		// check keeps its real edge and loses the other one.
+		collapseJumpInto(from, methodNode, output);
+	}
+
+	/**
+	 * Replaces the branches of the single conditional jump that leads into the
+	 * given instruction with its fall-through branch, for an instruction no
+	 * call site can reach.
+	 */
+	private static void collapseJumpInto(final AbstractInsnNode regionStart,
+			final MethodNode methodNode, final IFilterOutput output) {
+		JumpInsnNode jump = null;
+		int count = 0;
+		for (final AbstractInsnNode i : methodNode.instructions) {
+			if (i instanceof JumpInsnNode && i.getOpcode() != Opcodes.GOTO) {
+				final AbstractInsnNode target = AbstractMatcher
+						.skipNonOpcodes(((JumpInsnNode) i).label);
+				if (target == regionStart) {
+					jump = (JumpInsnNode) i;
+					count++;
+				}
+			}
+		}
+		if (count != 1) {
+			return;
+		}
+		final Replacements replacements = new Replacements();
+		replacements.add(jump.getNext(), jump, 0);
+		output.replaceBranches(jump, replacements);
 	}
 
 	private static AbstractInsnNode skipLabels(final AbstractInsnNode node) {

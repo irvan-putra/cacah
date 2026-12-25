@@ -4,8 +4,8 @@
     INVOKEINTERFACE androidx/compose/runtime/Composer.startReplaceGroup (I)V
     ALOAD 1
     INVOKEINTERFACE androidx/compose/runtime/Composer.endReplaceGroup ()V
-    NEW kotlin/NoWhenBranchMatchedException
 // previous instruction starts ignore range 0
+    NEW kotlin/NoWhenBranchMatchedException
     DUP
     INVOKESPECIAL kotlin/NoWhenBranchMatchedException.<init> ()V
     ATHROW
