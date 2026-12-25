@@ -27,7 +27,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 echo "building $VERSION from $(git rev-parse --short HEAD)"
-./mvnw -o -q -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
+./mvnw -q -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
 	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant package
 
 for module in $MODULES; do
