@@ -31,8 +31,8 @@ echo "building $VERSION from $(git rev-parse --short HEAD)"
 # because a consumer resolves the coordinate it reads in the repository, not the one the build
 # happened to use. Setting the version first is what makes the jar name, the pom and the directory
 # agree; renaming the jar afterwards would publish a lie.
-./mvnw -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
-./mvnw -q -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
+./mvnw versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+./mvnw -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
 	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant -am package
 
 for module in $MODULES; do
@@ -44,6 +44,8 @@ for module in $MODULES; do
 	jar=$(ls "$target/$module-$VERSION.jar" 2>/dev/null || true)
 	if [ -z "$jar" ]; then
 		echo "no jar for $module at $VERSION: the build did not produce what the version says" >&2
+		echo "jars present in $target:" >&2
+		ls -1 "$target"/*.jar >&2 2>&1 || echo "  (none)" >&2
 		exit 1
 	fi
 
