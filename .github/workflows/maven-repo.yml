@@ -1,19 +1,18 @@
 name: maven-repo
 
-# Publishing this fork is a tag and nothing else: the tag names the version, and this workflow
-# rebuilds every published version from its own tag and deploys the result to Pages. Nothing is
-# committed to a branch, so there is no tree to hand-edit and no branch to keep in step: what is
-# served is what the tags build, on every publish.
-#
-# The whole tree is rebuilt rather than only the new version, because a Pages deployment replaces
-# the site: a deployment that carried one version would take the other fourteen down with it.
+# Publishing this fork is a tag and nothing else: the tag names the version, this workflow builds
+# that version into maven-repo/ on main, and deploys maven-repo/ to Pages. Pages is served from that
+# deployment rather than from a branch, so there is no gh-pages to keep in step and nothing to
+# hand-edit: what is served is what main carries.
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['maven-repo/**', '.github/workflows/maven-repo.yml']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -23,6 +22,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,28 +32,52 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: rebuild every published version from its tag
+      - name: build this tag into maven-repo/ on main
+        if: github.ref_type == 'tag'
         run: |
           set -eu
-          rm -rf site
-          mkdir -p site/maven-repo
-          for tag in $(git tag -l 'v*'); do
-            version="${tag#v}"
-            work=$(mktemp -d)
-            git archive "$tag" | tar -x -C "$work"
-            (
-              cd "$work"
-              SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$tag") \
-                sh tools/maven-repo.sh "$version" built >/dev/null
-            )
-            cp -a "$work/built/." site/maven-repo/
-            rm -rf "$work"
-            echo "rebuilt $version from $tag"
-          done
+          version="${GITHUB_REF_NAME#v}"
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$GITHUB_REF_NAME") \
+            sh tools/maven-repo.sh "$version" built
+          rm -rf maven-repo
+          cp -a built maven-repo
+          git config user.name irvan-putra
+          git config user.email irvan.putra@gmail.com
+          git fetch origin main
+          git checkout -B main origin/main
+          rm -rf maven-repo
+          cp -a built maven-repo
+          git add maven-repo
+          if git diff --cached --quiet; then
+            echo "$version is already on main"
+          else
+            git commit -m "Publish $version from $GITHUB_REF_NAME"
+            git push origin main
+          fi
+
+  deploy:
+    needs: build
+    if: always() && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: assemble the site from main's maven-repo/
+        run: |
+          set -eu
+          git pull --ff-only origin main
+          test -d maven-repo || { echo "main carries no maven-repo/"; exit 1; }
+          rm -rf site && mkdir -p site
+          cp -a maven-repo site/maven-repo
           {
             echo '<!doctype html><meta charset="utf-8"><title>cacah</title>'
             echo '<h1>cacah</h1>'
-            echo '<p>The Maven repository is at <code>/maven-repo/</code>. Point a build at it with:</p>'
+            echo '<p>The Maven repository is at <code>/maven-repo/</code>:</p>'
             echo '<pre>repositories { maven { url = uri("https://vanipy.com/cacah/maven-repo") } }</pre>'
             echo '<p>Versions:</p><ul>'
             for d in site/maven-repo/org/jacoco/*/*; do
@@ -66,13 +90,5 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
