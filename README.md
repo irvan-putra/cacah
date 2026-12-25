@@ -1,8 +1,10 @@
-# This is a fork, and this is what differs
+# cacah
 
-Fork of [jacoco/jacoco](https://github.com/jacoco/jacoco), kept under
-`irvan-putra` so our Android builds can measure Kotlin and Compose code without
-counting what the compiler wrote. Nothing here is sent upstream.
+A fork of [JaCoCo](https://github.com/jacoco/jacoco) - the Java code coverage
+library - that does not count the code the Kotlin and Compose compilers wrote.
+`cacah` is Javanese for counting. Kept under `irvan-putra` so our Android builds
+can measure our own code without being blocked by bytecode no call site can
+reach. Nothing here is sent upstream.
 
 **What differs from upstream**
 
