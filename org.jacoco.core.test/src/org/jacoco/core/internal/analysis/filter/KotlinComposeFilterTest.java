@@ -387,13 +387,11 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
 
 		m.visitVarInsn(ALOAD, 0);
-		m.visitMethodInsn(INVOKEINTERFACE,
-				"androidx/compose/runtime/Composer", "startDefaults", "()V",
-				true);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"startDefaults", "()V", true);
 		m.visitVarInsn(ALOAD, 0);
-		m.visitMethodInsn(INVOKEINTERFACE,
-				"androidx/compose/runtime/Composer", "skipToGroupEnd", "()V",
-				true);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"skipToGroupEnd", "()V", true);
 
 		final Range range = new Range();
 		range.fromInclusive = m.instructions.getLast();
@@ -410,8 +408,8 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 
 		m.visitLabel(label);
 		m.visitVarInsn(ALOAD, 0);
-		m.visitMethodInsn(INVOKEINTERFACE,
-				"androidx/compose/runtime/Composer", "endDefaults", "()V", true);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"endDefaults", "()V", true);
 		m.visitInsn(RETURN);
 
 		filter.filter(m, context, output);
@@ -430,9 +428,8 @@ public class KotlinComposeFilterTest extends FilterTestBase {
 		m.visitAnnotation("Landroidx/compose/runtime/Composable;", false);
 
 		m.visitVarInsn(ALOAD, 0);
-		m.visitMethodInsn(INVOKEINTERFACE,
-				"androidx/compose/runtime/Composer", "skipToGroupEnd", "()V",
-				true);
+		m.visitMethodInsn(INVOKEINTERFACE, "androidx/compose/runtime/Composer",
+				"skipToGroupEnd", "()V", true);
 		m.visitVarInsn(ILOAD, 2);
 		m.visitInsn(ICONST_1);
 		m.visitInsn(IAND);
