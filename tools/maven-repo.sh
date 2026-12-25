@@ -21,7 +21,7 @@ GROUP_PATH=org/jacoco
 
 # The modules a consumer of the measurement tool actually resolves. org.jacoco.agent is what the
 # Gradle plugin asks for, and it asks for the runtime-classified jar, so both files are laid out.
-MODULES="org.jacoco.core org.jacoco.report org.jacoco.agent org.jacoco.ant org.jacoco.asm"
+MODULES="org.jacoco.core org.jacoco.report org.jacoco.agent org.jacoco.ant"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -40,7 +40,7 @@ if ! grep -q "<version>$VERSION</version>" org.jacoco.core/pom.xml; then
 	exit 1
 fi
 ./mvnw -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
-	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant,org.jacoco.asm -am package
+	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant -am package
 
 for module in $MODULES; do
 	dir="$OUT/$GROUP_PATH/$module/$VERSION"
