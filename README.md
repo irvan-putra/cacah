@@ -1,3 +1,40 @@
+# This is a fork, and this is what differs
+
+Fork of [jacoco/jacoco](https://github.com/jacoco/jacoco), kept under
+`irvan-putra` so our Android builds can measure Kotlin and Compose code without
+counting what the compiler wrote. Nothing here is sent upstream.
+
+**What differs from upstream**
+
+- Three filters are added, in `org.jacoco.core`, for bytecode the Kotlin and
+  Compose compilers generate and that upstream's filters do not recognise:
+  1. the restart-group bookkeeping Compose emits around a composable that has a
+     defaulted parameter,
+  2. the generated `NoWhenBranchMatchedException` throw at the end of an
+     exhaustive dispatch over a sealed set when the dispatch sits inside a
+     Compose restart group,
+  3. the close path the compiler writes around an inlined resource block
+     (`use`) whose body cannot throw.
+- Nothing else changes: no filter is removed, no counting rule is relaxed for
+  handwritten code, and the public API is untouched.
+
+**Why**
+
+Our coverage gates ask for 100% of the code we wrote. Those three shapes are
+written by the compiler, cannot be reached by any call site, and were the
+difference between a gate that can be satisfied and one that cannot. Excluding
+them by file or by line was not acceptable - that hides our own code when it
+sits on the same line - so they are excluded by the markers the compiler itself
+leaves in the bytecode, the same way the existing Kotlin and Compose filters
+work.
+
+**What is not here**
+
+No upstream issue, pull request or email. If a fix is small enough that upstream
+would want it, that is a separate decision for the repository owner.
+
+---
+
 JaCoCo Java Code Coverage Library
 =================================
 
