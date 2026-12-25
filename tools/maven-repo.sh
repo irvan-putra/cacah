@@ -28,7 +28,7 @@ mkdir -p "$OUT"
 
 echo "building $VERSION from $(git rev-parse --short HEAD)"
 ./mvnw -q -DskipTests -Dproject.build.outputTimestamp="${SOURCE_DATE_EPOCH:-0}" \
-	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant package
+	-pl org.jacoco.core,org.jacoco.report,org.jacoco.agent,org.jacoco.ant -am package
 
 for module in $MODULES; do
 	dir="$OUT/$GROUP_PATH/$module/$VERSION"
