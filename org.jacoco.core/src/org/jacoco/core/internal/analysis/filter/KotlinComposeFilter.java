@@ -93,8 +93,8 @@ final class KotlinComposeFilter implements IFilter {
 	 * }
 	 * </pre>
 	 *
-	 * @return the {@code ISTORE} that ends the write-back, or
-	 *         <code>null</code> when this is not that sequence
+	 * @return the {@code ISTORE} that ends the write-back, or <code>null</code>
+	 *         when this is not that sequence
 	 */
 	private static AbstractInsnNode matchDefaultsSkip(
 			final AbstractInsnNode skipToGroupEnd) {
