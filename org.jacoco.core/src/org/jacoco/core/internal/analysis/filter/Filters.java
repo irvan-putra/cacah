@@ -106,7 +106,8 @@ public final class Filters {
 				new KotlinInlineFilter(), //
 				new KotlinCoroutineFilter(), //
 				new KotlinDefaultMethodsFilter(), //
-				new KotlinComposeFilter());
+				new KotlinComposeFilter(), //
+				new KotlinComposeWhenFilter());
 	}
 
 	/**
