@@ -67,18 +67,37 @@ final class KotlinComposeWhenFilter implements IFilter {
 			return;
 		}
 		// ... and it must directly follow the end of a Compose replace group.
-		AbstractInsnNode previous = start.getPrevious();
-		while (previous != null
-				&& previous.getType() == AbstractInsnNode.LABEL) {
-			previous = previous.getPrevious();
-		}
+		AbstractInsnNode previous = skipLabels(start.getPrevious());
 		if (previous == null || previous.getOpcode() != Opcodes.INVOKEINTERFACE
 				|| !COMPOSER.equals(((MethodInsnNode) previous).owner)
 				|| !"endReplaceGroup"
 						.equals(((MethodInsnNode) previous).name)) {
 			return;
 		}
-		output.ignore(start, i);
+		// The group the throw closes was opened for the else branch, so it is
+		// skipped on every composition where a branch matches, and its open and
+		// close are measured as missed with the throw. They go together.
+		AbstractInsnNode from = previous;
+		final AbstractInsnNode open = skipLabels(previous.getPrevious());
+		if (open != null && open.getOpcode() == Opcodes.INVOKEINTERFACE
+				&& COMPOSER.equals(((MethodInsnNode) open).owner)
+				&& "startReplaceGroup".equals(((MethodInsnNode) open).name)) {
+			final AbstractInsnNode key = skipLabels(open.getPrevious());
+			final AbstractInsnNode composer = key == null ? null
+					: skipLabels(key.getPrevious());
+			if (key != null && key.getOpcode() == Opcodes.LDC
+					&& composer != null) {
+				from = composer;
+			}
+		}
+		output.ignore(from, i);
 	}
 
+	private static AbstractInsnNode skipLabels(final AbstractInsnNode node) {
+		AbstractInsnNode n = node;
+		while (n != null && n.getType() == AbstractInsnNode.LABEL) {
+			n = n.getPrevious();
+		}
+		return n;
+	}
 }
