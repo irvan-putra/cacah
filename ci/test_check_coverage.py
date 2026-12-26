@@ -49,7 +49,9 @@ def report_xml(classes):
     for name in COUNTERS:
         missed = sum(c.get(name, (0, 0))[0] for c in classes.values())
         hit = sum(c.get(name, (0, 0))[1] for c in classes.values())
-        lines.append('  <counter type="%s" missed="%d" covered="%d"/>' % (name, missed, hit))
+        lines.append(
+            '  <counter type="%s" missed="%d" covered="%d"/>' % (name, missed, hit)
+        )
     lines.append("</report>")
     return "\n".join(lines) + "\n"
 
@@ -57,7 +59,7 @@ def report_xml(classes):
 def make_repo(
     root,
     modules=("org.jacoco.core", "org.jacoco.core.test"),
-    compiled=(),
+    sources=(),
     report=None,
 ):
     build = os.path.join(root, "org.jacoco.build")
@@ -67,17 +69,13 @@ def make_repo(
         for module in modules:
             handle.write("  <module>../%s</module>\n" % module)
         handle.write("</modules></project>\n")
-    for module, class_name in compiled:
-        path = os.path.join(
-            root, module, "target", "classes", *class_name.split("/")
-        ) + ".class"
+    for module, class_name in sources:
+        path = os.path.join(root, module, "src", *class_name.split("/")) + ".java"
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as handle:
-            handle.write(b"\xca\xfe\xba\xbe")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("class X {}\n")
     if report is not None:
-        path = os.path.join(
-            root, "org.jacoco.doc", "target", "site", "jacoco-aggregate"
-        )
+        path = os.path.join(root, "org.jacoco.doc", "target", "site", "jacoco-aggregate")
         os.makedirs(path, exist_ok=True)
         with open(os.path.join(path, "jacoco.xml"), "w", encoding="utf-8") as handle:
             handle.write(report)
@@ -100,7 +98,7 @@ class GateTest(unittest.TestCase):
     def test_every_class_at_100_passes(self):
         make_repo(
             self.root,
-            compiled=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
+            sources=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
             report=report_xml({"org/jacoco/core/analysis/Analyzer": covered(40)}),
         )
         result = run(self.root)
@@ -111,7 +109,7 @@ class GateTest(unittest.TestCase):
     def test_one_short_counter_fails_and_names_class_and_counter(self):
         make_repo(
             self.root,
-            compiled=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
+            sources=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
             report=report_xml(
                 {"org/jacoco/core/analysis/Analyzer": short("BRANCH", 3, 7)}
             ),
@@ -130,8 +128,10 @@ class GateTest(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as root:
                     make_repo(
                         root,
-                        compiled=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
-                        report=report_xml({"org/jacoco/core/Analyzer": short(counter, 1, 9)}),
+                        sources=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
+                        report=report_xml(
+                            {"org/jacoco/core/Analyzer": short(counter, 1, 9)}
+                        ),
                     )
                     result = run(root)
                     self.assertEqual(1, result.returncode, result.stdout + result.stderr)
@@ -140,7 +140,7 @@ class GateTest(unittest.TestCase):
     def test_class_never_measured_fails(self):
         make_repo(
             self.root,
-            compiled=[
+            sources=[
                 ("org.jacoco.core", "org/jacoco/core/analysis/Analyzer"),
                 ("org.jacoco.core", "org/jacoco/core/analysis/NeverLoaded"),
             ],
@@ -151,10 +151,78 @@ class GateTest(unittest.TestCase):
         self.assertIn("not measured at all", result.stdout)
         self.assertIn("NeverLoaded", result.stdout)
 
+    def test_nested_class_is_gated_with_its_outer_class(self):
+        make_repo(
+            self.root,
+            sources=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
+            report=report_xml(
+                {
+                    "org/jacoco/core/analysis/Analyzer": covered(10),
+                    "org/jacoco/core/analysis/Analyzer$1": short("LINE", 2, 3),
+                }
+            ),
+        )
+        result = run(self.root)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("Analyzer$1", result.stdout)
+        self.assertIn("line", result.stdout)
+
+    def test_generated_class_without_source_is_printed_but_not_gated(self):
+        make_repo(
+            self.root,
+            sources=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
+            report=report_xml(
+                {
+                    "org/jacoco/core/Analyzer": covered(10),
+                    "org/jacoco/agent/rt/internal_abc/Agent": short("INSTRUCTION", 90, 0),
+                }
+            ),
+        )
+        result = run(self.root)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("whole report", result.stdout)
+        self.assertIn("not gated", result.stdout)
+        # the whole-report instruction figure includes the generated class: 10 of 100
+        self.assertIn("10/100", result.stdout)
+
+    def test_test_sources_are_not_gated(self):
+        make_repo(
+            self.root,
+            sources=[
+                ("org.jacoco.core", "org/jacoco/core/Analyzer"),
+                ("org.jacoco.core", "org/jacoco/core/AnalyzerTest"),
+            ],
+            report=report_xml(
+                {
+                    "org/jacoco/core/Analyzer": covered(10),
+                    "org/jacoco/core/AnalyzerTest": short("INSTRUCTION", 50, 0),
+                }
+            ),
+        )
+        result = run(self.root)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_test_module_sources_are_not_gated(self):
+        make_repo(
+            self.root,
+            sources=[
+                ("org.jacoco.core", "org/jacoco/core/Analyzer"),
+                ("org.jacoco.core.test", "org/jacoco/core/test/Harness"),
+            ],
+            report=report_xml(
+                {
+                    "org/jacoco/core/Analyzer": covered(10),
+                    "org/jacoco/core/test/Harness": short("INSTRUCTION", 5, 0),
+                }
+            ),
+        )
+        result = run(self.root)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
     def test_missing_report_fails_closed(self):
         make_repo(
             self.root,
-            compiled=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
+            sources=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
             report=None,
         )
         result = run(self.root)
@@ -165,33 +233,12 @@ class GateTest(unittest.TestCase):
     def test_empty_report_fails(self):
         make_repo(
             self.root,
-            compiled=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
+            sources=[("org.jacoco.core", "org/jacoco/core/Analyzer")],
             report=report_xml({}),
         )
         result = run(self.root)
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertIn("holds no classes", result.stderr)
-
-    def test_test_harness_classes_are_printed_but_not_gated(self):
-        make_repo(
-            self.root,
-            compiled=[
-                ("org.jacoco.core", "org/jacoco/core/Analyzer"),
-                ("org.jacoco.core.test", "org/jacoco/core/test/Harness"),
-            ],
-            report=report_xml(
-                {
-                    "org/jacoco/core/Analyzer": covered(10),
-                    "org/jacoco/core/test/Harness": short("INSTRUCTION", 90, 0),
-                }
-            ),
-        )
-        result = run(self.root)
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("whole report", result.stdout)
-        self.assertIn("not gated", result.stdout)
-        # the whole-report instruction figure includes the harness class: 10 of 100
-        self.assertIn("10/100", result.stdout)
 
     def test_missing_build_pom_fails(self):
         path = os.path.join(
