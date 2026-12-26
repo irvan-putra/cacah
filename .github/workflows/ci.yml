@@ -173,7 +173,9 @@ jobs:
             curl -fsSL -o "$MVN_ZIP" \
               https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
             echo "7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df  $MVN_ZIP" | sha256sum -c -
-            unzip -q "$MVN_ZIP" -d "$RUNNER_TEMP"
+            # bsdtar reads zip; unzip is not on the Windows image and the
+            # previous run died with exit 127 on it.
+            tar -xf "$MVN_ZIP" -C "$RUNNER_TEMP"
           fi
           mvn_bin="$MVN_HOME/bin/mvn"
           "$mvn_bin" -v
