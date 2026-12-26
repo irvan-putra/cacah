@@ -163,14 +163,20 @@ jobs:
         run: |
           # The wrapper's Maven download fails its own sha256 check on this
           # runner on every attempt, even into a fresh dists directory, so the
-          # bytes are mangled in transit rather than cached wrong. The Windows
-          # image ships Maven already, so use that and leave the wrapper to the
-          # Linux jobs, which are fine.
-          mvn_bin=./mvnw
-          if command -v mvn >/dev/null 2>&1; then
-            mvn_bin=mvn
-            mvn -v
+          # bytes are mangled in transit rather than cached wrong. The image's
+          # own Maven is 3.9.16 and the build enforces 3.10.2 or newer, so fetch
+          # the same distribution the wrapper wants, verify it against the same
+          # sha256 the wrapper properties carry, and run that.
+          MVN_ZIP="$RUNNER_TEMP/apache-maven-3.10.2-bin.zip"
+          MVN_HOME="$RUNNER_TEMP/apache-maven-3.10.2"
+          if [ ! -x "$MVN_HOME/bin/mvn" ]; then
+            curl -fsSL -o "$MVN_ZIP" \
+              https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
+            echo "7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df  $MVN_ZIP" | sha256sum -c -
+            unzip -q "$MVN_ZIP" -d "$RUNNER_TEMP"
           fi
+          mvn_bin="$MVN_HOME/bin/mvn"
+          "$mvn_bin" -v
           build() {
             "$mvn_bin" -V -B -e \
               verify -Djdk.version=8 -Dbytecode.version=5 \
