@@ -84,6 +84,23 @@ jobs:
             verify -Djdk.version=21 -Dbytecode.version=21 \
             --toolchains=toolchains.xml
 
+      # Says what the build actually produced before the gate judges it: an empty
+      # aggregate report means the agent wrote no execution data, which is a
+      # different problem from a short figure and needs different words.
+      - name: What the report holds
+        if: always()
+        run: |
+          {
+            echo '### Execution data'
+            echo '```'
+            find . -name '*.exec' -printf '%p %s bytes\n' 2>/dev/null | sort | head -40
+            echo
+            echo 'aggregate report:'
+            ls -l org.jacoco.doc/target/site/jacoco-aggregate/jacoco.xml 2>/dev/null || echo 'no aggregate report'
+            head -c 400 org.jacoco.doc/target/site/jacoco-aggregate/jacoco.xml 2>/dev/null
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       # Runs even when the build failed: a missing or partial report is itself a
       # failed gate, and the message says so rather than only that the job is red.
       - name: Gate every class at 100
