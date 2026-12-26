@@ -28,8 +28,12 @@ def short(name, missed, covered_count):
     return counters
 
 
-def report_xml(classes):
+def report_xml(classes, grouped=False):
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<report name="JaCoCo">']
+    if grouped:
+        # report-aggregate nests every module's packages inside a <group>, which
+        # is what a real aggregate report looks like.
+        lines.append('  <group name="org.jacoco.core">')
     packages = {}
     for class_name, counters in classes.items():
         package = class_name.rsplit("/", 1)[0] if "/" in class_name else ""
@@ -46,6 +50,8 @@ def report_xml(classes):
                 )
             lines.append("    </class>")
         lines.append("  </package>")
+    if grouped:
+        lines.append("  </group>")
     for name in COUNTERS:
         missed = sum(c.get(name, (0, 0))[0] for c in classes.values())
         hit = sum(c.get(name, (0, 0))[1] for c in classes.values())
@@ -250,6 +256,34 @@ class GateTest(unittest.TestCase):
         result = run(self.root)
         self.assertEqual(2, result.returncode, result.stdout + result.stderr)
         self.assertIn("org.jacoco.build", result.stderr)
+
+    def test_report_aggregate_groups_are_read(self):
+        # A real report-aggregate nests packages inside a <group>; reading only
+        # the direct children of <report> turned a full report into "no classes".
+        make_repo(
+            self.root,
+            sources=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
+            report=report_xml(
+                {"org/jacoco/core/analysis/Analyzer": covered(40)}, grouped=True
+            ),
+        )
+        result = run(self.root)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("holds no classes", result.stderr)
+        self.assertIn("PASSED", result.stdout)
+
+    def test_a_short_class_inside_a_group_still_fails(self):
+        make_repo(
+            self.root,
+            sources=[("org.jacoco.core", "org/jacoco/core/analysis/Analyzer")],
+            report=report_xml(
+                {"org.jacoco/core/analysis/Analyzer": short("BRANCH", 3, 7)},
+                grouped=True,
+            ),
+        )
+        result = run(self.root)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("org/jacoco/core/analysis/Analyzer", result.stdout)
 
 
 if __name__ == "__main__":

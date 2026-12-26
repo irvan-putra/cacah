@@ -45,7 +45,10 @@ def parse_report(path):
     """Return (classes, totals): classes is {name: {counter: (missed, covered)}}."""
     root = ET.parse(path).getroot()
     classes = {}
-    for package in root.findall("package"):
+    # report-aggregate nests each module's packages inside a <group>, so the
+    # packages are not direct children of <report>: iterate the whole tree or
+    # a perfectly good 1 MB report reads as empty.
+    for package in root.iter("package"):
         for cls in package.findall("class"):
             classes[cls.get("name")] = {
                 counter.get("type"): (
