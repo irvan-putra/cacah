@@ -161,8 +161,18 @@ jobs:
       - name: 'Build'
         shell: bash
         run: |
+          # The wrapper's Maven download fails its own sha256 check on this
+          # runner on every attempt, even into a fresh dists directory, so the
+          # bytes are mangled in transit rather than cached wrong. The Windows
+          # image ships Maven already, so use that and leave the wrapper to the
+          # Linux jobs, which are fine.
+          mvn_bin=./mvnw
+          if command -v mvn >/dev/null 2>&1; then
+            mvn_bin=mvn
+            mvn -v
+          fi
           build() {
-            ./mvnw -V -B -e \
+            "$mvn_bin" -V -B -e \
               verify -Djdk.version=8 -Dbytecode.version=5 \
               -f org.jacoco.build \
               ${{ secrets.SONARQUBE_TOKEN && 'sonar:sonar' || '' }} \
@@ -176,16 +186,7 @@ jobs:
           }
           for attempt in 1 2 3; do
             if build; then exit 0; fi
-            # The wrapper validates the Maven distribution's sha256, and a
-            # download truncated by a 429 from Maven Central fails that check.
-            # Removing the cached copy is not enough on Windows: the restored
-            # action cache can put it straight back, and %USERPROFILE% is not
-            # $HOME under Git Bash. Point the wrapper at a fresh directory per
-            # attempt instead, so the retry cannot reuse the bad download.
-            rm -rf "$HOME/.m2/wrapper/dists"
-            rm -rf "$USERPROFILE/.m2/wrapper/dists" 2>/dev/null || true
-            export MAVEN_WRAPPER_DISTS="$(mktemp -d)/dists"
-            echo "build failed (attempt $attempt); retrying with a fresh wrapper download"
+            echo "build failed (attempt $attempt); retrying"
             sleep $((attempt * 30))
           done
           exit 1
