@@ -1,0 +1,115 @@
+name: Coverage
+
+# The whole repository gated at 100 on every counter JaCoCo reports.
+#
+# JaCoCo measures itself: org.jacoco.tests attaches the agent to every test module
+# and org.jacoco.doc aggregates the exec data into
+# org.jacoco.doc/target/site/jacoco-aggregate/jacoco.xml. This job builds once on
+# JDK 21 and hands that report to ci/check-coverage.py, which fails unless every
+# counter of every product class is fully covered, naming the counter, the class
+# and the module that is short.
+#
+# This is a fork-local workflow in its own file, so syncing upstream never
+# conflicts with it, and it is red from the first run on purpose: the state is
+# visible from the moment the check exists.
+#
+# cancel-in-progress is off: a cancelled gate run is a silent pass, and a pass
+# nobody earned is worse than a red run.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  coverage:
+    name: Every class at 100
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      # The gate decides whether every other check is enough, so its own tests run
+      # first and fast: a broken gate that silently passes is worse than no gate.
+      - name: Test the coverage gate
+        run: python3 ci/test_check_coverage.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-coverage-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-coverage-${{ runner.os }}
+
+      - name: Generate toolchains.xml
+        env:
+          JDK_VERSION: "21"
+          JDK_HOME_VARIABLE_NAME: JAVA_HOME_21_X64
+        run: |
+          echo "
+          <toolchains>
+            <toolchain>
+              <type>jdk</type>
+              <provides>
+                <id>$JDK_VERSION</id>
+                <version>$JDK_VERSION</version>
+              </provides>
+              <configuration>
+                <jdkHome>${!JDK_HOME_VARIABLE_NAME}</jdkHome>
+              </configuration>
+            </toolchain>
+          </toolchains>
+          " > toolchains.xml
+
+      # Same build the upstream CI job for this JDK runs, so the measurement is of
+      # the code as it ships and not of a special coverage-only configuration.
+      - name: Build and measure
+        run: |
+          ./mvnw -V -B -e \
+            verify -Djdk.version=21 -Dbytecode.version=21 \
+            --toolchains=toolchains.xml
+
+      # Runs even when the build failed: a missing or partial report is itself a
+      # failed gate, and the message says so rather than only that the job is red.
+      - name: Gate every class at 100
+        if: always()
+        run: |
+          set -o pipefail
+          python3 ci/check-coverage.py 2>&1 | tee coverage-gate.txt
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo '### JaCoCo coverage'
+            echo
+            echo '```'
+            cat coverage-gate.txt 2>/dev/null || echo 'the gate did not run'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage
+          path: |
+            org.jacoco.doc/target/site/jacoco-aggregate/jacoco.xml
+            coverage-gate.txt
+          if-no-files-found: warn
+          retention-days: 7
