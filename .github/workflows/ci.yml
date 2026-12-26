@@ -178,8 +178,13 @@ jobs:
             if build; then exit 0; fi
             # The wrapper validates the Maven distribution's sha256, and a
             # download truncated by a 429 from Maven Central fails that check.
-            # The bad copy is cached, so a retry only helps after removing it.
+            # Removing the cached copy is not enough on Windows: the restored
+            # action cache can put it straight back, and %USERPROFILE% is not
+            # $HOME under Git Bash. Point the wrapper at a fresh directory per
+            # attempt instead, so the retry cannot reuse the bad download.
             rm -rf "$HOME/.m2/wrapper/dists"
+            rm -rf "$USERPROFILE/.m2/wrapper/dists" 2>/dev/null || true
+            export MAVEN_WRAPPER_DISTS="$(mktemp -d)/dists"
             echo "build failed (attempt $attempt); retrying with a fresh wrapper download"
             sleep $((attempt * 30))
           done
