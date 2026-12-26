@@ -4,10 +4,16 @@ on:
     branches-ignore:
       - 'renovate/**'
   pull_request:
+  workflow_dispatch:
 jobs:
   Linux:
     strategy:
       fail-fast: false
+      # 26 jobs pulling from Maven Central at once is what got the whole matrix
+      # rate limited (HTTP 429 resolving surefire, and a truncated Maven
+      # distribution that failed the wrapper's sha256 check). Four at a time
+      # keeps the same JDK coverage without the stampede.
+      max-parallel: 4
       matrix:
         include:
           # According to https://github.com/actions/setup-java/blob/v5.4.0/docs/advanced-usage.md#hosted-tool-cache
@@ -33,7 +39,6 @@ jobs:
           - { jdk: 21, distribution: 'temurin', ecj: true }
           - { jdk: 22, distribution: 'zulu' }
           - { jdk: 23, distribution: 'zulu' }
-          - { jdk: 24, distribution: 'zulu' }
           - { jdk: 24, distribution: 'zulu' }
           - { jdk: 25, distribution: 'temurin' }
           - { jdk: 25, distribution: 'temurin', ecj: true }
@@ -67,7 +72,21 @@ jobs:
         # (for example misses dynamically downloaded such as formatter for sptoless-maven-plugin)
         # for modules in active by default profiles
         # (for example includes dependencies of `org.jacoco.core.test.validation.kotlin`, but misses ecj)
-        run: ./mvnw --quiet dependency:go-offline
+        name: 'Resolve dependencies'
+        run: |
+          # Maven Central answers 429 under load; back off and try again instead
+          # of failing the job on a dependency fetch that will work a minute later.
+          for attempt in 1 2 3 4 5; do
+            if ./mvnw --quiet dependency:go-offline \
+                -Daether.connector.http.retryHandler.count=5 \
+                -Daether.connector.http.retryHandler.interval=5000 \
+                -Dmaven.wagon.http.retryHandler.count=5; then
+              exit 0
+            fi
+            echo "dependency:go-offline failed (attempt $attempt); retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
       - name: 'Generate toolchains.xml'
         env:
           JDK_VERSION: ${{ matrix.jdk }}
@@ -89,10 +108,24 @@ jobs:
           " > toolchains.xml
       - name: 'Build'
         run: |
-          ./mvnw -V -B -e \
-            verify -Djdk.version=${{ matrix.jdk }} -Dbytecode.version=${{ matrix.jdk }} \
-            ${{ matrix.ecj && '-Decj' || ''}} \
-            --toolchains=toolchains.xml
+          build() {
+            ./mvnw -V -B -e \
+              verify -Djdk.version=${{ matrix.jdk }} -Dbytecode.version=${{ matrix.jdk }} \
+              ${{ matrix.ecj && '-Decj' || ''}} \
+              -Daether.connector.http.retryHandler.count=5 \
+              -Daether.connector.http.retryHandler.interval=5000 \
+              -Dmaven.wagon.http.retryHandler.count=5 \
+              --toolchains=toolchains.xml
+          }
+          for attempt in 1 2 3; do
+            if build; then exit 0; fi
+            # A truncated Maven distribution fails the wrapper's sha256 check; the
+            # download is cached, so the retry only works after it is thrown away.
+            rm -rf ~/.m2/wrapper/dists
+            echo "build failed (attempt $attempt); retrying with a fresh wrapper download"
+            sleep $((attempt * 30))
+          done
+          exit 1
   Windows:
     runs-on: windows-2025
     environment: ${{ (github.repository == 'jacoco/jacoco' && github.ref == 'refs/heads/master') && 'snapshot' || null }}
@@ -128,14 +161,29 @@ jobs:
       - name: 'Build'
         shell: bash
         run: |
-          ./mvnw -V -B -e \
-            verify -Djdk.version=8 -Dbytecode.version=5 \
-            -f org.jacoco.build \
-            ${{ secrets.SONARQUBE_TOKEN && 'sonar:sonar' || '' }} \
-            -Dsonar.scanner.skipJreProvisioning \
-            -Dsonar.organization=default \
-            -Dsonar.host.url=https://sonarcloud.io \
-            --toolchains=toolchains.xml
+          build() {
+            ./mvnw -V -B -e \
+              verify -Djdk.version=8 -Dbytecode.version=5 \
+              -f org.jacoco.build \
+              ${{ secrets.SONARQUBE_TOKEN && 'sonar:sonar' || '' }} \
+              -Dsonar.scanner.skipJreProvisioning \
+              -Dsonar.organization=default \
+              -Dsonar.host.url=https://sonarcloud.io \
+              -Daether.connector.http.retryHandler.count=5 \
+              -Daether.connector.http.retryHandler.interval=5000 \
+              -Dmaven.wagon.http.retryHandler.count=5 \
+              --toolchains=toolchains.xml
+          }
+          for attempt in 1 2 3; do
+            if build; then exit 0; fi
+            # The wrapper validates the Maven distribution's sha256, and a
+            # download truncated by a 429 from Maven Central fails that check.
+            # The bad copy is cached, so a retry only helps after removing it.
+            rm -rf "$HOME/.m2/wrapper/dists"
+            echo "build failed (attempt $attempt); retrying with a fresh wrapper download"
+            sleep $((attempt * 30))
+          done
+          exit 1
         env:
           SONAR_TOKEN: ${{ secrets.SONARQUBE_TOKEN }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

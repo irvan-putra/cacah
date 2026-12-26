@@ -80,9 +80,24 @@ jobs:
       # the code as it ships and not of a special coverage-only configuration.
       - name: Build and measure
         run: |
-          ./mvnw -V -B -e \
-            verify -Djdk.version=21 -Dbytecode.version=21 \
-            --toolchains=toolchains.xml
+          build() {
+            ./mvnw -V -B -e \
+              verify -Djdk.version=21 -Dbytecode.version=21 \
+              -Daether.connector.http.retryHandler.count=5 \
+              -Daether.connector.http.retryHandler.interval=5000 \
+              -Dmaven.wagon.http.retryHandler.count=5 \
+              --toolchains=toolchains.xml
+          }
+          # Maven Central rate limits under load (HTTP 429), and a download
+          # truncated by one fails the wrapper's Maven distribution sha256 check.
+          # The gate should fail on coverage, not on a fetch that works on retry.
+          for attempt in 1 2 3; do
+            if build; then exit 0; fi
+            rm -rf ~/.m2/wrapper/dists
+            echo "build failed (attempt $attempt); retrying with a fresh wrapper download"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       # Says what the build actually produced before the gate judges it: an empty
       # aggregate report means the agent wrote no execution data, which is a
