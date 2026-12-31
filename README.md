@@ -74,3 +74,19 @@ License.
 *   I have an idea → [User Forum](https://groups.google.com/forum/?fromgroups=#!forum/jacoco), [Feature Request](https://github.com/jacoco/jacoco/issues/new/choose)
 
 The work on this repository is tracked in its [issues](https://github.com/irvan-putra/cacah/issues).
+
+## Roadmap
+
+Open work, grouped by area. Each line is one issue and the issue holds the detail.
+
+**The filters**
+
+- [Filter: generated NoWhenBranchMatchedException after a Compose restart group](https://github.com/irvan-putra/cacah/issues/1)
+- [Filter: close path of an inlined resource block (use) counted as missed](https://github.com/irvan-putra/cacah/issues/2)
+- [Filter: Compose restart-group bookkeeping at a defaulted parameter](https://github.com/irvan-putra/cacah/issues/3)
+
+**Publishing and gates**
+
+- [The agent module is not usable from JitPack as published: it silently stops instrumenting the app](https://github.com/irvan-putra/cacah/issues/4)
+- [Bring every measured class to 100 now that the gate covers everything](https://github.com/irvan-putra/cacah/issues/6)
+- [Mutation testing: PIT on the JVM unit tests, the gate and the first measurement](https://github.com/irvan-putra/cacah/issues/7)
