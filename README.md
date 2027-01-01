@@ -89,4 +89,3 @@ Open work, grouped by area. Each line is one issue and the issue holds the detai
 
 - [The agent module is not usable from JitPack as published: it silently stops instrumenting the app](https://github.com/irvan-putra/cacah/issues/4)
 - [Bring every measured class to 100 now that the gate covers everything](https://github.com/irvan-putra/cacah/issues/6)
-- [Mutation testing: PIT on the JVM unit tests, the gate and the first measurement](https://github.com/irvan-putra/cacah/issues/7)
